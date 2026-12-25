@@ -1,0 +1,45 @@
+name: Build jar from zip
+on: [push, workflow_dispatch]
+
+env:
+  ZIP_FILE: ancientbasalt-project.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project
+        run: |
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::$ZIP_FILE not found in repository root"
+            ls -la
+            exit 1
+          fi
+          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/project"
+          settings=$(find "$RUNNER_TEMP/project" -name 'settings.gradle*' -not -path '*/__MACOSX/*' | head -n 1)
+          if [ -z "$settings" ]; then
+            echo "::error::settings.gradle not found inside $ZIP_FILE"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$settings")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
+      - name: Build
+        run: gradle build --no-daemon --stacktrace
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ancientbasalt-jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
